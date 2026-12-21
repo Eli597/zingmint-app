@@ -1,0 +1,21 @@
+{
+  "name": "zingmint-realtime",
+  "version": "1.0.0",
+  "description": "Real-time Instagram-style social & creator monetization platform with Socket.IO, live DMs, presence, uploads, monthly payouts, and server-gated Owner Admin.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "multer": "^2.0.0",
+    "nodemailer": "^10.6.10",
+    "socket.io": "^4.8.1"
+  }
+}

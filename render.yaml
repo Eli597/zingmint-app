@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: zingmint
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OWNER_EMAIL
+        value: shahjahanb919@gmail.com

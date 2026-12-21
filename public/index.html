@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZingMint — Share, Connect &amp; Earn Monthly</title>
+  <meta name="description" content="ZingMint — Real-time photos, reels, 24h stories &amp; live DMs with verified Email &amp; global Phone signup." />
+  <meta property="og:title" content="ZingMint — Share, Connect &amp; Earn Monthly" />
+  <meta property="og:description" content="Real-time photos, reels, 24h stories, live DMs, Pin to Top, Private/Public settings &amp; Creator monthly payouts." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/icon-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="ZingMint — Share, Connect &amp; Earn Monthly" />
+  <meta name="twitter:description" content="Real-time social &amp; creator platform with verified Email &amp; global Phone signup." />
+  <meta name="twitter:image" content="/icon-512.png" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc; --content: #f1f5f9; --card: #ffffff; --sidebar: #ffffff;
+      --border: #e2e8f0; --card-border: #eef2f7; --foreground: #0f172a; --muted-foreground: #64748b;
+      --primary: #059669; --primary-foreground: #ffffff; --secondary: #f1f5f9;
+      --link: #0284c7; --success: #059669; --warning: #d97706; --error: #dc2626;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not(.light) {
+        --background: #090d16; --content: #0c1220; --card: #111827; --sidebar: #0d1322;
+        --border: #1e293b; --card-border: #1a2436; --foreground: #f1f5f9; --muted-foreground: #94a3b8;
+        --primary: #10b981; --primary-foreground: #062118; --secondary: #1e293b;
+        --link: #38bdf8; --success: #34d399; --warning: #fbbf24; --error: #f87171;
+      }
+    }
+    html.dark {
+      --background: #090d16; --content: #0c1220; --card: #111827; --sidebar: #0d1322;
+      --border: #1e293b; --card-border: #1a2436; --foreground: #f1f5f9; --muted-foreground: #94a3b8;
+      --primary: #10b981; --primary-foreground: #062118; --secondary: #1e293b;
+      --link: #38bdf8; --success: #34d399; --warning: #fbbf24; --error: #f87171;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    .zm-ring { background: linear-gradient(135deg, #059669, #06b6d4, #f59e0b); padding: 2.5px; }
+    .zm-ring-cf { background: linear-gradient(135deg, #22c55e, #16a34a); padding: 2.5px; }
+    .zm-ring-seen { background: var(--border); padding: 2px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes heartPop { 0%{transform:scale(.3);opacity:0} 35%{transform:scale(1.22);opacity:1} 70%{transform:scale(.95);opacity:1} 100%{transform:scale(1.1);opacity:0} }
+    .heart-burst { animation: heartPop .75s ease-out forwards; }
+    @keyframes fadeSlide { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+    .view-enter { animation: fadeSlide .18s ease-out; }
+    @keyframes storyBar { from{width:0%} to{width:100%} }
+    .story-progress { animation: storyBar 5.5s linear forwards; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .range-slider { width: 100%; accent-color: var(--primary); cursor: pointer; }
+    .modal-backdrop { background: rgba(8,10,14,.74); backdrop-filter: blur(5px); }
+    .toggle-btn { width:42px; height:24px; border-radius:999px; position:relative; transition:background .18s; flex-shrink:0; }
+    .toggle-knob { width:18px; height:18px; border-radius:999px; background:#fff; position:absolute; top:3px; transition:left .18s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div id="auth-screen" class="hidden min-h-screen flex items-center justify-center p-4"></div>
+
+  <div id="app" class="hidden min-h-screen flex flex-col md:flex-row">
+    <aside class="hidden md:flex md:flex-col md:w-60 lg:w-64 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] sticky top-0 h-screen px-3 py-5 justify-between overflow-y-auto">
+      <div class="space-y-4">
+        <button onclick="switchTab('home')" class="flex items-center gap-2.5 px-2.5 py-1 text-left w-full">
+          <span id="logo-d"></span>
+          <div class="min-w-0">
+            <div class="font-bold text-base leading-tight flex items-center gap-1.5">ZingMint <span id="live-d" class="w-2 h-2 rounded-full" style="background:var(--success);"></span></div>
+            <div id="role-d" class="text-xs text-[var(--muted-foreground)] capitalize truncate">Personal</div>
+          </div>
+        </button>
+        <nav id="nav-d" class="space-y-1"></nav>
+        <div class="pt-2.5 border-t border-[var(--border)] space-y-1"><nav id="manage-d" class="space-y-1"></nav></div>
+      </div>
+      <div class="space-y-2.5 pt-3 border-t border-[var(--border)]">
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-xs space-y-1">
+          <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">Wallet</span><button onclick="openWalletModal()" class="text-[var(--link)] font-semibold">+ Add</button></div>
+          <div id="wallet-d" class="text-lg font-bold tabular">₹0</div>
+          <div id="online-d" class="text-[var(--muted-foreground)] tabular">1 online</div>
+        </div>
+        <div class="flex gap-1.5">
+          <button onclick="toggleTheme()" class="flex-1 text-xs py-2 rounded-lg border border-[var(--border)] bg-[var(--card)]">Theme</button>
+          <button onclick="openNotifs()" class="relative px-2.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)]" title="Notifications">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span id="ndot-d" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full" style="background:var(--error);"></span>
+          </button>
+          <button onclick="signOut()" class="px-2.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)]" title="Sign Out">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="md:hidden sticky top-0 z-30 flex items-center justify-between px-3 py-2.5 border-b border-[var(--border)] bg-[var(--sidebar)]">
+        <button onclick="switchTab('home')" class="flex items-center gap-2"><span id="logo-m"></span><span class="font-bold text-base">ZingMint</span><span id="live-m" class="w-2 h-2 rounded-full" style="background:var(--success);"></span></button>
+        <div class="flex items-center gap-1.5">
+          <button onclick="switchTab('settings')" class="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" aria-label="Settings"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <button onclick="openNotifs()" class="relative p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" aria-label="Notifications"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="ndot-m" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full" style="background:var(--error);"></span></button>
+          <button onclick="switchTab('messages')" class="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]" aria-label="Messages"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+        </div>
+      </header>
+      <div id="strip-m" class="md:hidden flex items-center gap-1.5 px-3 py-2 border-b border-[var(--card-border)] bg-[var(--content)] overflow-x-auto no-scrollbar text-xs"></div>
+      <main id="main" class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 pt-4 pb-24 md:pb-10 min-w-0"></main>
+    </div>
+
+    <nav id="nav-m" class="md:hidden fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around px-2 py-2 border-t border-[var(--border)] bg-[var(--sidebar)]"></nav>
+  </div>
+
+  <div id="modal-root" class="hidden fixed inset-0 z-50"></div>
+  <div id="toast-root" class="fixed top-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none max-w-xs w-full px-3"></div>
+
+  <script>
+    const TOKEN_KEY = 'zingmint_session_token';
+    const INR_PER_USD = 84;
+    const COUNTRIES = [
+      ['+91','IN +91'], ['+1','US/CA +1'], ['+44','UK +44'], ['+971','UAE +971'], ['+966','KSA +966'],
+      ['+65','SG +65'], ['+61','AU +61'], ['+49','DE +49'], ['+33','FR +33'], ['+81','JP +81'],
+      ['+92','PK +92'], ['+880','BD +880'], ['+977','NP +977'], ['+94','LK +94'], ['+62','ID +62'],
+      ['+60','MY +60'], ['+55','BR +55'], ['+27','ZA +27'], ['+234','NG +234'], ['+7','RU +7']
+    ];
+    const GIFTS = [
+      { id:'chai', name:'Masala Chai', amount:20, color:'#f59e0b' },
+      { id:'rose', name:'Rose', amount:50, color:'#ef4444' },
+      { id:'spark', name:'Spark', amount:100, color:'#10b981' },
+      { id:'rocket', name:'Rocket', amount:250, color:'#3b82f6' },
+      { id:'crown', name:'Crown', amount:500, color:'#ec4899' },
+      { id:'diamond', name:'Diamond', amount:1000, color:'#06b6d4' }
+    ];
+
+    let app = {
+      token: localStorage.getItem(TOKEN_KEY) || '',
+      socket: null, connected: false,
+      currency: localStorage.getItem('zingmint_currency') || 'INR',
+      // Auth state machine (strict 3-step verified flow!)
+      authMode: 'signin', // 'signin' | 'signup' | 'reset'
+      otpChannel: 'email', // 'email' | 'phone'
+      otpStep: 'target',   // 'target' | 'code' | 'details'
+      otpCountry: '+91',
+      otpTargetRaw: '',
+      otpTargetFull: '',
+      verificationToken: '',
+      otpCooldown: 0,
+      authError: '',
+      otpStatus: { emailConfigured: false, smsConfigured: false },
+      // App view state
+      tab: 'home', feedFilter: 'all', exploreSub: 'people', exploreQ: '',
+      profileSub: 'posts', settingsSub: 'account', ownerSub: 'splits',
+      reelIdx: 0, chatPeerId: null, chatMessages: [], typingFromId: null, mobileChatOpen: false,
+      user: null, directory: [], onlineIds: [], posts: [], stories: [],
+      products: [], brandDeals: [], payoutConfig: {}, notifications: [], owner: null
+    };
+
+    try { const t = localStorage.getItem('zingmint_theme'); if (t==='dark'||t==='light') document.documentElement.classList.add(t); } catch(e){}
+    function toggleTheme() {
+      const r = document.documentElement;
+      const dark = r.classList.contains('dark') || (!r.classList.contains('light') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      r.classList.remove('dark','light'); r.classList.add(dark?'light':'dark');
+      try { localStorage.setItem('zingmint_theme', dark?'light':'dark'); } catch(e){}
+    }
+
+    async function api(url, opts = {}) {
+      const headers = { ...(opts.headers||{}) };
+      if (app.token) headers['Authorization'] = 'Bearer ' + app.token;
+      if (opts.body && !(opts.body instanceof FormData)) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.body); }
+      const res = await fetch(url, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+
+    function esc(s) { return String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function fmtMoney(n) { n = Number(n)||0; return app.currency==='USD' ? '$'+(n/INR_PER_USD).toFixed(n<840?2:0) : '₹'+Math.round(n).toLocaleString('en-IN'); }
+    function fmtNum(n) { n = Number(n)||0; return n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'K':String(n); }
+    function timeAgo(ts) { const s = Math.max(1, Math.floor((Date.now()-(ts||Date.now()))/1000)); return s<60?`${s}s`:s<3600?`${Math.floor(s/60)}m`:s<86400?`${Math.floor(s/3600)}h`:`${Math.floor(s/86400)}d`; }
+    function isPro() { return app.user && app.user.accountType !== 'personal'; }
+    function isOwner() { return !!(app.user && app.user.isOwnerAccount && app.owner); }
+    function toggleCurrency() { app.currency = app.currency==='INR'?'USD':'INR'; localStorage.setItem('zingmint_currency', app.currency); render(); }
+    function toast(msg, tone='default') {
+      const r = document.getElementById('toast-root');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto rounded-xl border bg-[var(--card)] text-[var(--foreground)] shadow-lg px-3.5 py-2.5 text-xs font-medium view-enter';
+      el.style.borderColor = tone==='success'?'var(--success)':tone==='error'?'var(--error)':'var(--border)';
+      el.textContent = msg; r.appendChild(el);
+      setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity .25s'; setTimeout(()=>el.remove(),260); }, 3400);
+    }
+    function toggleHtml(on, js) { return `<button type="button" onclick="${js}" class="toggle-btn" style="background:${on?'var(--primary)':'var(--border)'};"><span class="toggle-knob" style="left:${on?'21px':'3px'};"></span></button>`; }
+    function verifiedBadge() { return `<svg class="w-3.5 h-3.5 inline-block shrink-0" viewBox="0 0 24 24" fill="#10b981"><path d="M12 2l2.6 2.2 3.4-.3 1.2 3.2 2.9 1.8-.9 3.3.9 3.3-2.9 1.8-1.2 3.2-3.4-.3L12 22l-2.6-2.2-3.4.3-1.2-3.2-2.9-1.8.9-3.3-.9-3.3 2.9-1.8L6 3.9l3.4.3L12 2z"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`; }
+    function lockIcon() { return `<svg class="w-3.5 h-3.5 inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`; }
+    function pinIcon() { return `<svg class="w-3 h-3 inline-block shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M16 3l5 5-4 4-2-2-4 4 1 5-2 2-4-4-4 4-1-1 4-4-4-4 2-2 5 1 4-4-2-2 4-4z"/></svg>`; }
+    function brandLogo(sz=36) {
+      const id='zml'+sz;
+      return `<svg width="${sz}" height="${sz}" viewBox="0 0 48 48" fill="none"><defs><linearGradient id="${id}" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#059669"/><stop offset="52%" stop-color="#0891b2"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="14" fill="url(#${id})"/><polygon points="24,8 39,24 24,40 9,24" fill="none" stroke="rgba(255,255,255,.42)" stroke-width="2"/><path d="M16 17H32L21 27H32L16 33L25 22H16V17Z" fill="#fff"/><circle cx="35.5" cy="12.5" r="2.6" fill="#fef08a"/></svg>`;
+    }
+    function avatar(u, sz=36, ring=false) {
+      const inner = u?.avatarUrl
+        ? `<img src="${esc(u.avatarUrl)}" alt="${esc(u.username)}" class="rounded-full object-cover shrink-0" style="width:${sz}px;height:${sz}px;" />`
+        : `<div class="rounded-full flex items-center justify-center font-bold text-xs shrink-0" style="width:${sz}px;height:${sz}px;background:${u?.color||'#059669'};color:#fff;">${esc(u?.initials||'Z')}</div>`;
+      if (!ring) return inner;
+      const cls = ring==='cf'?'zm-ring-cf':ring==='seen'?'zm-ring-seen':'zm-ring';
+      return `<div class="${cls} rounded-full inline-flex shrink-0"><div class="rounded-full p-[2px] bg-[var(--card)]">${inner}</div></div>`;
+    }
+    function renderMedia(obj, aspect='aspect-square') {
+      if (obj.mediaType==='video') return `<div class="relative w-full ${aspect} bg-black overflow-hidden"><video src="${esc(obj.mediaUrl)}" controls playsinline class="w-full h-full object-cover"></video></div>`;
+      return `<div class="relative w-full ${aspect} bg-[var(--secondary)] overflow-hidden"><img src="${esc(obj.mediaUrl)}" alt="" class="w-full h-full object-cover"/></div>`;
+    }
+
+    // =========================================================================
+    // LIVE SOCKET.IO
+    // =========================================================================
+    function connectSocket() {
+      if (app.socket) { app.socket.disconnect(); app.socket = null; }
+      if (!app.token) return;
+      const s = io({ auth: { token: app.token } });
+      app.socket = s;
+      s.on('connect', () => { app.connected = true; syncDots(); });
+      s.on('disconnect', () => { app.connected = false; syncDots(); });
+      s.on('auth:error', () => signOut());
+      s.on('presence', ({ onlineIds }) => {
+        app.onlineIds = onlineIds || [];
+        const el = document.getElementById('online-d'); if (el) el.textContent = `${app.onlineIds.length} online`;
+        if (app.tab==='messages') render();
+      });
+      s.on('feed:update', () => loadApp());
+      s.on('directory:update', () => loadApp());
+      s.on('user:refresh', () => loadApp());
+      s.on('owner:update', (o) => { if (isOwner()) { app.owner = o; if (app.tab==='owner') render(); } });
+      s.on('notif:new', (n) => { app.notifications.unshift(n); toast(n.text); renderChrome(); });
+      s.on('dm:new', (msg) => {
+        if (msg.fromId===app.chatPeerId || msg.toId===app.chatPeerId) {
+          if (!app.chatMessages.some(m=>m.id===msg.id)) app.chatMessages.push(msg);
+          if (app.tab==='messages') render();
+          setTimeout(()=>{const b=document.getElementById('dm-box');if(b)b.scrollTop=b.scrollHeight;},40);
+        }
+      });
+      s.on('typing', ({ fromId, isTyping }) => {
+        app.typingFromId = isTyping ? fromId : (app.typingFromId===fromId?null:app.typingFromId);
+        const t = document.getElementById('typing-ind'); if (t && fromId===app.chatPeerId) t.textContent = isTyping?'typing...':'';
+      });
+    }
+    function syncDots() {
+      const c = app.connected ? 'var(--success)' : 'var(--warning)';
+      const d = document.getElementById('live-d'); if (d) d.style.background = c;
+      const m = document.getElementById('live-m'); if (m) m.style.background = c;
+    }
+
+    async function checkHealth() {
+      try { const h = await fetch('/api/health').then(r=>r.json()); if (h.otp) app.otpStatus = h.otp; } catch(e){}
+      if (!app.token) renderAuth();
+    }
+
+    async function loadApp() {
+      if (!app.token) { render(); return; }
+      try {
+        const d = await api('/api/bootstrap');
+        app.user = d.user; app.directory = d.directory; app.onlineIds = d.onlineIds || [];
+        app.posts = d.posts; app.stories = d.stories; app.products = d.products;
+        app.brandDeals = d.brandDeals; app.payoutConfig = d.payoutConfig;
+        app.notifications = d.notifications || []; app.owner = d.owner || null;
+        render();
+      } catch (e) {
+        if (e.message.includes('Authentication')) { localStorage.removeItem(TOKEN_KEY); app.token=''; app.user=null; render(); }
+      }
+    }
+
+    // =========================================================================
+    // AUTH UI: STRICT VERIFIED EMAIL + GLOBAL PHONE OTP SIGNUP & RESET
+    // =========================================================================
+    let cooldownTimer = null;
+    function startCooldown(sec) {
+      app.otpCooldown = sec;
+      clearInterval(cooldownTimer);
+      cooldownTimer = setInterval(() => {
+        app.otpCooldown = Math.max(0, app.otpCooldown - 1);
+        const btn = document.getElementById('resend-btn');
+        if (btn) btn.textContent = app.otpCooldown > 0 ? `Resend in ${app.otpCooldown}s` : 'Resend Code';
+        if (app.otpCooldown <= 0) clearInterval(cooldownTimer);
+      }, 1000);
+    }
+
+    function setAuthMode(mode) {
+      app.authMode = mode; app.otpStep = 'target'; app.verificationToken = ''; app.authError = ''; renderAuth();
+    }
+
+    function renderAuth() {
+      const el = document.getElementById('auth-screen');
+      const m = app.authMode;
+      const isPhone = app.otpChannel === 'phone';
+      const channelReady = isPhone ? app.otpStatus.smsConfigured : app.otpStatus.emailConfigured;
+
+      const channelToggle = `<div class="grid grid-cols-2 p-1 rounded-xl bg-[var(--secondary)] text-xs font-semibold">
+        <button type="button" onclick="app.otpChannel='email';app.otpStep='target';renderAuth();" class="py-1.5 rounded-lg ${!isPhone?'bg-[var(--card)] text-[var(--foreground)] shadow-sm':'text-[var(--muted-foreground)]'}">Email</button>
+        <button type="button" onclick="app.otpChannel='phone';app.otpStep='target';renderAuth();" class="py-1.5 rounded-lg ${isPhone?'bg-[var(--card)] text-[var(--foreground)] shadow-sm':'text-[var(--muted-foreground)]'}">Phone (Global)</button>
+      </div>`;
+
+      const statusWarn = !channelReady ? `<div class="rounded-xl p-2.5 text-xs border" style="border-color:var(--warning);background:rgba(245,158,11,.1);color:var(--warning);">
+        ${isPhone ? 'Global SMS OTP needs TWILIO keys on the server to send real text codes.' : 'Email OTP needs RESEND_API_KEY or SMTP credentials on the server to send real 6-digit codes.'}
+      </div>` : '';
+
+      let formHtml = '';
+      if (m === 'signin') {
+        formHtml = `<form onsubmit="doSignIn(event)" class="space-y-3">
+          <input name="identifier" required placeholder="Email, +Phone, or username" class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>
+          <input name="password" type="password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>
+          <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold" style="background:linear-gradient(135deg,#059669,#0891b2);color:#fff;">Sign In</button>
+          <div class="text-center"><button type="button" onclick="setAuthMode('reset')" class="text-xs text-[var(--link)] hover:underline">Forgot password?</button></div>
+        </form>`;
+      } else {
+        if (app.otpStep === 'target') {
+          formHtml = `<div class="space-y-3">
+            ${channelToggle}
+            ${statusWarn}
+            <form onsubmit="doRequestOtp(event)" class="space-y-3">
+              ${isPhone ? `<div class="flex gap-2">
+                <select name="cc" onchange="app.otpCountry=this.value" class="px-2 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs shrink-0">${COUNTRIES.map(([c,l])=>`<option value="${c}" ${app.otpCountry===c?'selected':''}>${l}</option>`).join('')}</select>
+                <input name="target" type="tel" required value="${esc(app.otpTargetRaw)}" placeholder="9876543210" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>
+              </div>` : `<input name="target" type="email" required value="${esc(app.otpTargetRaw)}" placeholder="you@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>`}
+              <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold" style="background:linear-gradient(135deg,#059669,#0891b2);color:#fff;">Send 6-Digit Verification Code</button>
+            </form>
+            <div class="text-xs text-center text-[var(--muted-foreground)]">Step 1 of 3 — Accounts cannot be created without verifying your code.</div>
+          </div>`;
+        } else if (app.otpStep === 'code') {
+          formHtml = `<form onsubmit="doVerifyOtp(event)" class="space-y-3">
+            <div class="text-xs text-center text-[var(--muted-foreground)]">Enter the 6-digit code sent to <strong class="text-[var(--foreground)]">${esc(app.otpTargetFull)}</strong></div>
+            <input name="code" type="text" inputmode="numeric" maxlength="6" required placeholder="000000" class="w-full px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-center text-xl font-bold tracking-[0.45em] tabular focus:outline-none"/>
+            <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold" style="background:linear-gradient(135deg,#059669,#0891b2);color:#fff;">Verify Code</button>
+            <div class="flex justify-between text-xs">
+              <button type="button" onclick="app.otpStep='target';renderAuth();" class="text-[var(--muted-foreground)] hover:underline">Change ${isPhone?'number':'email'}</button>
+              <button id="resend-btn" type="button" onclick="resendOtp()" class="text-[var(--link)] font-semibold">${app.otpCooldown>0?`Resend in ${app.otpCooldown}s`:'Resend Code'}</button>
+            </div>
+          </form>`;
+        } else if (m === 'signup') {
+          formHtml = `<form onsubmit="doCompleteSignUp(event)" class="space-y-3">
+            <div class="rounded-xl p-2.5 text-xs font-semibold text-center" style="background:rgba(16,185,129,.15);color:var(--success);">✓ Verified: ${esc(app.otpTargetFull)}</div>
+            <input name="name" required placeholder="Full Name" class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>
+            <input name="username" required placeholder="Username (e.g. your.name)" class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>
+            <input name="password" type="password" required minlength="8" placeholder="Password (min 8 chars)" class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>
+            <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold" style="background:linear-gradient(135deg,#059669,#0891b2);color:#fff;">Create Verified Account</button>
+          </form>`;
+        } else {
+          formHtml = `<form onsubmit="doResetPassword(event)" class="space-y-3">
+            <div class="rounded-xl p-2.5 text-xs font-semibold text-center" style="background:rgba(16,185,129,.15);color:var(--success);">✓ Verified: ${esc(app.otpTargetFull)}</div>
+            <input name="newPassword" type="password" required minlength="8" placeholder="New password (min 8 chars)" class="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs focus:outline-none"/>
+            <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold" style="background:linear-gradient(135deg,#059669,#0891b2);color:#fff;">Reset Password</button>
+          </form>`;
+        }
+      }
+
+      el.innerHTML = `<div class="w-full max-w-md space-y-3 view-enter">
+        <div class="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-6 sm:p-8 shadow-2xl space-y-5">
+          <div class="flex flex-col items-center text-center space-y-2">
+            ${brandLogo(52)}
+            <div><h1 class="text-2xl font-bold tracking-tight">ZingMint</h1><p class="text-xs text-[var(--muted-foreground)] mt-0.5">${m==='signin'?'Sign in to your account':m==='signup'?'Verified Email &amp; Global Phone Sign Up':'Reset your password'}</p></div>
+          </div>
+          ${m!=='reset'?`<div class="grid grid-cols-2 p-1 rounded-xl bg-[var(--secondary)] text-xs font-semibold">
+            <button onclick="setAuthMode('signin')" class="py-2 rounded-lg ${m==='signin'?'bg-[var(--card)] text-[var(--foreground)] shadow-sm':'text-[var(--muted-foreground)]'}">Sign In</button>
+            <button onclick="setAuthMode('signup')" class="py-2 rounded-lg ${m==='signup'?'bg-[var(--card)] text-[var(--foreground)] shadow-sm':'text-[var(--muted-foreground)]'}">Sign Up</button>
+          </div>`:''}
+          ${app.authError?`<div role="alert" class="rounded-xl p-2.5 text-xs font-medium border" style="border-color:var(--error);background:rgba(220,38,38,.1);color:var(--error);">${esc(app.authError)}</div>`:''}
+          ${formHtml}
+        </div>
+        ${m==='reset'?`<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3 text-center text-xs"><button onclick="setAuthMode('signin')" class="font-semibold text-[var(--link)]">← Back to Sign In</button></div>`:''}
+      </div>`;
+    }
+
+    function showAuthErr(msg) {
+      app.authError = msg || 'Request failed. Please try again.';
+      renderAuth();
+      toast(app.authError, 'error');
+    }
+
+    async function doRequestOtp(e) {
+      e.preventDefault();
+      app.authError = '';
+      const raw = e.target.target.value.trim();
+      app.otpTargetRaw = raw;
+      const full = app.otpChannel==='phone' ? (raw.startsWith('+') ? raw : (e.target.cc.value + raw.replace(/^0+/,''))) : raw;
+      try {
+        const res = await api('/api/auth/request-otp', { method:'POST', body:{ channel:app.otpChannel, target:full, purpose:app.authMode==='reset'?'reset':'signup' } });
+        app.otpTargetFull = res.target; app.otpStep = 'code'; startCooldown(res.resendInSec || 60);
+        renderAuth(); toast(`6-digit code sent to ${res.target}!`, 'success');
+      } catch (err) { showAuthErr(err.message); }
+    }
+    async function resendOtp() {
+      if (app.otpCooldown > 0) return;
+      app.authError = '';
+      try {
+        const res = await api('/api/auth/request-otp', { method:'POST', body:{ channel:app.otpChannel, target:app.otpTargetFull, purpose:app.authMode==='reset'?'reset':'signup' } });
+        startCooldown(res.resendInSec || 60); toast('New code sent!', 'success');
+      } catch (err) { showAuthErr(err.message); }
+    }
+    async function doVerifyOtp(e) {
+      e.preventDefault();
+      app.authError = '';
+      try {
+        const res = await api('/api/auth/verify-otp', { method:'POST', body:{ channel:app.otpChannel, target:app.otpTargetFull, code:e.target.code.value.trim(), purpose:app.authMode==='reset'?'reset':'signup' } });
+        app.verificationToken = res.verificationToken; app.otpStep = 'details'; renderAuth(); toast('Code verified!', 'success');
+      } catch (err) { showAuthErr(err.message); }
+    }
+    async function doCompleteSignUp(e) {
+      e.preventDefault(); const f = e.target;
+      app.authError = '';
+      try {
+        const res = await api('/api/auth/signup', { method:'POST', body:{ verificationToken:app.verificationToken, name:f.name.value, username:f.username.value, password:f.password.value } });
+        app.token = res.token; localStorage.setItem(TOKEN_KEY, res.token);
+        connectSocket(); await loadApp(); toast(`Welcome to ZingMint, @${res.user.username}!`, 'success');
+      } catch (err) { showAuthErr(err.message); }
+    }
+    async function doResetPassword(e) {
+      e.preventDefault();
+      app.authError = '';
+      try {
+        await api('/api/auth/reset-password', { method:'POST', body:{ verificationToken:app.verificationToken, newPassword:e.target.newPassword.value } });
+        setAuthMode('signin'); toast('Password reset! Please Sign In.', 'success');
+      } catch (err) { showAuthErr(err.message); }
+    }
+    async function doSignIn(e) {
+      e.preventDefault();
+      app.authError = '';
+      try {
+        const res = await api('/api/auth/signin', { method:'POST', body:{ identifier:e.target.identifier.value, password:e.target.password.value } });
+        app.token = res.token; localStorage.setItem(TOKEN_KEY, res.token);
+        connectSocket(); await loadApp(); toast(`Signed in as @${res.user.username}`, 'success');
+      } catch (err) { showAuthErr(err.message); }
+    }
+    async function signOut() {
+      try { if (app.token) await api('/api/auth/signout', { method:'POST' }); } catch(e){}
+      if (app.socket) { app.socket.disconnect(); app.socket = null; }
+      app.token = ''; app.user = null; app.owner = null; localStorage.removeItem(TOKEN_KEY); render();
+    }
+
+    // =========================================================================
+    // NAVIGATION & RENDER
+    // =========================================================================
+    const NAV = [
+      { id:'home', label:'Home', icon:'<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/>' },
+      { id:'explore', label:'Search & Shop', icon:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>' },
+      { id:'reels', label:'Reels', icon:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 9h18M10 13l5 2.5L10 18z"/>' },
+      { id:'messages', label:'Messages', icon:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>' },
+      { id:'create', label:'Create', icon:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>', act:true },
+      { id:'profile', label:'Profile', icon:'<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>' }
+    ];
+
+    function renderChrome() {
+      const me = app.user;
+      document.getElementById('logo-d').innerHTML = brandLogo(36);
+      document.getElementById('logo-m').innerHTML = brandLogo(28);
+      document.getElementById('role-d').textContent = `${me.accountType} • ${me.isPrivate?'Private':'Public'}`;
+      document.getElementById('wallet-d').textContent = fmtMoney(me.wallet);
+      document.getElementById('online-d').textContent = `${app.onlineIds.length||1} online`;
+      syncDots();
+      const cls = a => a ? 'bg-[var(--secondary)] text-[var(--foreground)] font-semibold' : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]';
+      document.getElementById('nav-d').innerHTML = NAV.map(i=>`<button onclick="${i.act?"openCreate('post')":`switchTab('${i.id}')`}" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm ${cls(app.tab===i.id)}"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${app.tab===i.id?2.4:1.9}">${i.icon}</svg>${i.label}</button>`).join('');
+      let mg = '';
+      if (isPro()) mg += `<button onclick="switchTab('creator')" class="w-full flex justify-between px-3 py-2.5 rounded-xl text-sm ${cls(app.tab==='creator')}"><span>Pro Dashboard</span><span class="text-xs font-bold tabular" style="color:var(--success);">${fmtMoney(me.currentMonthEarned)}</span></button>`;
+      mg += `<button onclick="switchTab('settings')" class="w-full flex justify-between px-3 py-2.5 rounded-xl text-sm ${cls(app.tab==='settings')}"><span>Settings &amp; Privacy</span>${me.followRequests.length?`<span class="text-xs px-1.5 py-0.5 rounded-full font-bold" style="background:var(--primary);color:var(--primary-foreground);">${me.followRequests.length}</span>`:''}</button>`;
+      if (isOwner()) mg += `<button onclick="switchTab('owner')" class="w-full flex justify-between px-3 py-2.5 rounded-xl text-sm ${cls(app.tab==='owner')}"><span>Owner Admin</span></button>`;
+      document.getElementById('manage-d').innerHTML = mg;
+      document.getElementById('nav-m').innerHTML = [NAV[0],NAV[1],NAV[4],NAV[2],NAV[5]].map(i=>`<button onclick="${i.act?"openCreate('post')":`switchTab('${i.id}')`}" class="flex flex-col items-center gap-0.5 px-2 py-1 ${app.tab===i.id?'text-[var(--foreground)] font-semibold':'text-[var(--muted-foreground)]'}"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${app.tab===i.id?2.4:1.9}">${i.icon}</svg><span class="text-xs">${i.id==='explore'?'Search':i.label}</span></button>`).join('');
+      const st = [{id:'home',lbl:'Feed'},...(isPro()?[{id:'creator',lbl:'Pro Earn'}]:[]),{id:'settings',lbl:'Settings'},...(isOwner()?[{id:'owner',lbl:'Owner'}]:[])];
+      document.getElementById('strip-m').innerHTML = st.map(s=>`<button onclick="switchTab('${s.id}')" class="px-3 py-1 rounded-full border font-medium whitespace-nowrap" style="${app.tab===s.id?'background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);':'background:var(--card);border-color:var(--border);'}">${s.lbl}</button>`).join('');
+      const un = app.notifications.some(n=>n.unread);
+      document.getElementById('ndot-d').classList.toggle('hidden', !un);
+      document.getElementById('ndot-m').classList.toggle('hidden', !un);
+    }
+
+    function switchTab(t) {
+      if (t==='owner' && !isOwner()) return;
+      if (t==='creator' && !isPro()) { app.settingsSub='account'; app.tab='settings'; render(); return; }
+      app.tab=t; app.mobileChatOpen=false; if (t==='messages' && app.chatPeerId) loadMessages(app.chatPeerId); render();
+    }
+
+    function render() {
+      const a = document.getElementById('auth-screen'), ap = document.getElementById('app');
+      if (!app.token || !app.user) { a.classList.remove('hidden'); ap.classList.add('hidden'); renderAuth(); return; }
+      a.classList.add('hidden'); ap.classList.remove('hidden');
+      renderChrome();
+      const m = document.getElementById('main');
+      if (app.tab==='home') m.innerHTML = renderHome();
+      else if (app.tab==='explore') m.innerHTML = renderExplore();
+      else if (app.tab==='reels') m.innerHTML = renderReels();
+      else if (app.tab==='messages') m.innerHTML = renderMessages();
+      else if (app.tab==='profile') m.innerHTML = renderProfile();
+      else if (app.tab==='settings') m.innerHTML = renderSettings();
+      else if (app.tab==='creator') m.innerHTML = renderCreator();
+      else if (app.tab==='owner') m.innerHTML = renderOwner();
+    }
+
+    function renderHome() {
+      const me = app.user;
+      const stories = `<section class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3 flex items-center gap-3.5 overflow-x-auto no-scrollbar">
+        <button onclick="openCreate('story')" class="flex flex-col items-center gap-1.5 shrink-0 w-16"><div class="relative">${avatar(me,54)}<span class="w-5 h-5 rounded-full absolute -bottom-0.5 -right-0.5 border-2 border-[var(--card)] flex items-center justify-center text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">+</span></div><span class="text-xs text-[var(--muted-foreground)] truncate w-full text-center">Your Story</span></button>
+        ${app.stories.map(s=>`<button onclick="openStory('${s.id}')" class="flex flex-col items-center gap-1.5 shrink-0 w-16">${avatar(s.author,54,s.closeFriendsOnly?'cf':s.seen?'seen':'active')}<span class="text-xs truncate w-full text-center">${esc(s.author.username)}</span></button>`).join('')}
+      </section>`;
+
+      let posts = app.posts.filter(p => !p.archived && !(me.muted||[]).includes(p.authorId));
+      if (app.feedFilter==='following') posts = posts.filter(p => (me.following||[]).includes(p.authorId) || p.authorId===me.id);
+      posts.sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0) || (b.createdAt-a.createdAt));
+
+      return `<div class="view-enter max-w-xl mx-auto space-y-4">
+        ${stories}
+        <div class="flex gap-2">
+          <button onclick="app.feedFilter='all';render();" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="${app.feedFilter==='all'?'background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);':'background:var(--card);border-color:var(--border);'}">All Posts</button>
+          <button onclick="app.feedFilter='following';render();" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="${app.feedFilter==='following'?'background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);':'background:var(--card);border-color:var(--border);'}">Following</button>
+        </div>
+        ${posts.length ? posts.map(p=>renderPostCard(p)).join('') : `<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-12 text-center space-y-3">
+          <div class="text-lg font-bold">Welcome to ZingMint</div>
+          <p class="text-xs text-[var(--muted-foreground)] max-w-xs mx-auto">Your feed is completely fresh — zero fake posts or bots. Upload your first real photo or video!</p>
+          <button onclick="openCreate('post')" class="px-5 py-2.5 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">+ Share Your First Post</button>
+        </div>`}
+      </div>`;
+    }
+
+    function renderPostCard(p) {
+      const a = p.author;
+      const hideLikes = p.hideLikes || app.user.prefs.hideAllLikes;
+      const commentsOff = p.commentsOff || app.user.prefs.allowComments==='off';
+      return `<article class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+        <div class="flex items-center justify-between px-3.5 py-3">
+          <div class="flex items-center gap-2.5 min-w-0">${avatar(a,36,'active')}<div class="min-w-0"><div class="flex items-center gap-1.5 text-sm font-semibold truncate">${esc(a.username)} ${a.verified?verifiedBadge():''} ${p.pinned?`<span class="text-xs px-1.5 py-0.5 rounded inline-flex items-center gap-1" style="background:rgba(16,185,129,.16);color:var(--success);">${pinIcon()} Pinned</span>`:''}</div><div class="text-xs text-[var(--muted-foreground)] truncate">${esc(p.location||'')}</div></div></div>
+          <button onclick="openPostMenu('${p.id}')" class="p-1.5 rounded-lg hover:bg-[var(--secondary)]"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        </div>
+        <div class="relative select-none" ondblclick="doubleLike('${p.id}',this)">
+          <div class="${p.locked?'blur-xl':''}">${renderMedia(p,'aspect-[4/3] sm:aspect-square')}</div>
+          <div class="burst-slot pointer-events-none absolute inset-0 flex items-center justify-center"></div>
+          ${p.locked?`<div class="absolute inset-0 flex flex-col items-center justify-center p-5 text-center" style="background:rgba(10,12,18,.6);color:#fff;"><div class="font-bold">Subscriber-Only</div><button onclick="subscribeTo('${a.id}')" class="mt-2 px-4 py-2 rounded-xl text-xs font-bold" style="background:#10b981;">Subscribe (${fmtMoney(a.subPrice)}/mo)</button></div>`:''}
+        </div>
+        <div class="px-3.5 pt-3 pb-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3.5">
+              <button onclick="likePost('${p.id}')"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="${p.liked?'#ef4444':'none'}" stroke="${p.liked?'#ef4444':'currentColor'}" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></button>
+              ${!commentsOff?`<button onclick="openComments('${p.id}')"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg></button>`:''}
+              <button onclick="openGiftModal('${a.id}')" class="px-2.5 py-1 rounded-full text-xs font-semibold border border-[var(--border)]"><span style="color:var(--warning);">★</span> Gift</button>
+            </div>
+            <button onclick="savePost('${p.id}')"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="${p.saved?'currentColor':'none'}" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
+          </div>
+          <div class="text-xs font-semibold tabular">${hideLikes?'Liked by others':`${fmtNum(p.likes)} likes • ${fmtNum(p.views)} views`}</div>
+          ${p.caption?`<p class="text-sm"><span class="font-semibold mr-1.5">${esc(a.username)}</span>${esc(p.caption)}</p>`:''}
+          ${!commentsOff && p.comments.length?`<button onclick="openComments('${p.id}')" class="text-xs text-[var(--muted-foreground)]">View ${p.comments.length} comment(s)</button>`:''}
+          <div class="text-xs text-[var(--muted-foreground)]">${timeAgo(p.createdAt)} ago</div>
+        </div>
+      </article>`;
+    }
+
+    function renderExplore() {
+      const q = app.exploreQ.toLowerCase().trim();
+      const users = app.directory.filter(u => u.id!==app.user.id && (!q || u.username.toLowerCase().includes(q) || u.name.toLowerCase().includes(q)));
+      const posts = app.posts.filter(p => !p.archived && (!q || p.caption.toLowerCase().includes(q) || p.author.username.toLowerCase().includes(q)));
+      return `<div class="view-enter max-w-4xl mx-auto space-y-4">
+        <div class="flex flex-wrap gap-3 justify-between">
+          <div class="flex p-1 rounded-xl border border-[var(--border)] bg-[var(--card)] gap-1">${[['people','People'],['posts','Posts'],['shop','Shop']].map(([id,l])=>`<button onclick="app.exploreSub='${id}';render();" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold" style="${app.exploreSub===id?'background:var(--primary);color:var(--primary-foreground);':''}">${l}</button>`).join('')}</div>
+          <input id="eq" value="${esc(app.exploreQ)}" oninput="app.exploreQ=this.value;render();const e=document.getElementById('eq');if(e){e.focus();e.setSelectionRange(this.value.length,this.value.length);}" placeholder="Search real people or posts..." class="flex-1 sm:max-w-xs px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs focus:outline-none"/>
+        </div>
+        ${app.exploreSub==='people' ? (users.length ? `<div class="space-y-2">${users.map(u=>`<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3.5 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0">${avatar(u,44)}<div class="min-w-0"><div class="text-sm font-bold truncate flex items-center gap-1">@${esc(u.username)} ${u.verified?verifiedBadge():''} ${u.isPrivate?lockIcon():''}</div><div class="text-xs text-[var(--muted-foreground)]">${esc(u.name)} • ${fmtNum(u.followersCount)} followers</div></div></div><button onclick="toggleFollow('${u.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold" style="${u.isFollowing?'border:1px solid var(--border);':'background:var(--primary);color:var(--primary-foreground);'}">${u.isFollowing?'Following':u.isRequested?'Requested':'Follow'}</button></div>`).join('')}</div>` : `<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-10 text-center text-xs text-[var(--muted-foreground)]">No other users have joined yet. Share your ZingMint link to invite real friends!</div>`)
+        : app.exploreSub==='posts' ? (posts.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">${posts.map(p=>`<button onclick="openPostDetail('${p.id}')" class="rounded-xl overflow-hidden border border-[var(--border)] relative">${renderMedia(p,'aspect-square')}</button>`).join('')}</div>` : `<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-10 text-center text-xs text-[var(--muted-foreground)]">No posts found yet.</div>`)
+        : (app.products.length ? `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${app.products.map(pr=>`<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden p-3 space-y-2">${pr.mediaUrl?renderMedia(pr,'aspect-square'):''}<div class="font-bold text-sm">${esc(pr.name)}</div><div class="text-xs tabular">${fmtMoney(pr.price)}</div><button onclick="buyProduct('${pr.id}')" class="w-full py-2 rounded-xl text-xs font-semibold" style="background:var(--primary);color:var(--primary-foreground);">Buy</button></div>`).join('')}</div>` : `<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-10 text-center text-xs text-[var(--muted-foreground)]">No shop products listed yet.</div>`)}
+      </div>`;
+    }
+
+    function renderReels() {
+      const reels = app.posts.filter(p=>p.type==='reel' && !p.archived);
+      if (!reels.length) return `<div class="max-w-md mx-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-12 text-center space-y-3"><div class="text-base font-bold">No Reels Yet</div><p class="text-xs text-[var(--muted-foreground)]">Upload a real video or photo reel from your phone.</p><button onclick="openCreate('reel')" class="px-5 py-2.5 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">+ Upload Reel</button></div>`;
+      const idx = Math.max(0, Math.min(app.reelIdx, reels.length-1)), r = reels[idx];
+      return `<div class="view-enter max-w-md mx-auto space-y-3"><div class="relative rounded-3xl overflow-hidden border border-[var(--border)] shadow-xl">${renderMedia(r,'aspect-[9/14]')}<div class="absolute right-3 bottom-20 flex flex-col gap-3 items-center" style="color:#fff;"><button onclick="likePost('${r.id}')" class="w-11 h-11 rounded-full flex items-center justify-center" style="background:rgba(10,12,18,.65);">♥</button><button onclick="openComments('${r.id}')" class="w-11 h-11 rounded-full flex items-center justify-center" style="background:rgba(10,12,18,.65);">💬</button></div><div class="absolute bottom-0 left-0 right-0 p-4 pt-12" style="background:linear-gradient(to top,rgba(8,10,16,.9),transparent);color:#fff;"><div class="font-semibold text-sm">@${esc(r.author.username)}</div><p class="text-xs opacity-90">${esc(r.caption)}</p></div></div><div class="flex gap-2"><button onclick="app.reelIdx=(app.reelIdx-1+${reels.length})%${reels.length};render();" class="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs font-semibold">↑ Prev</button><button onclick="app.reelIdx=(app.reelIdx+1)%${reels.length};render();" class="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs font-semibold">Next ↓</button></div></div>`;
+    }
+
+    async function loadMessages(pid) { app.chatPeerId=pid; try { const r = await api(`/api/messages/${pid}`); app.chatMessages=r.messages||[]; render(); } catch(e){} }
+    let tmr=null; function emitTyping() { if (!app.socket||!app.chatPeerId) return; app.socket.emit('typing',{toId:app.chatPeerId,isTyping:true}); clearTimeout(tmr); tmr=setTimeout(()=>app.socket.emit('typing',{toId:app.chatPeerId,isTyping:false}),1200); }
+    function renderMessages() {
+      const peers = app.directory.filter(u=>u.id!==app.user.id);
+      if (!peers.length) return `<div class="max-w-lg mx-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-12 text-center space-y-2"><div class="font-bold text-base">No Messages Yet</div><p class="text-xs text-[var(--muted-foreground)]">When other real users join ZingMint, you can chat with them live right here.</p></div>`;
+      const active = peers.find(u=>u.id===app.chatPeerId) || peers[0];
+      return `<div class="view-enter rounded-2xl border border-[var(--border)] overflow-hidden flex min-h-[420px]">
+        <div class="${app.mobileChatOpen?'hidden sm:flex':'flex'} flex-col w-full sm:w-72 shrink-0 border-r border-[var(--border)] bg-[var(--card)]">
+          <div class="p-3.5 border-b border-[var(--border)] font-semibold text-sm flex justify-between"><span>Messages</span><button onclick="openNoteModal()" class="text-xs text-[var(--link)]">+ Note</button></div>
+          <div class="divide-y divide-[var(--card-border)]">${peers.map(u=>`<button onclick="app.mobileChatOpen=true;loadMessages('${u.id}');" class="w-full flex items-center gap-3 p-3.5 text-left hover:bg-[var(--secondary)]"><div class="relative">${avatar(u,38)}${app.onlineIds.includes(u.id)?`<span class="w-2.5 h-2.5 rounded-full absolute bottom-0 right-0 border-2 border-[var(--card)]" style="background:var(--success);"></span>`:''}</div><div class="min-w-0 flex-1"><div class="text-sm font-semibold truncate">${esc(u.name)}</div><div class="text-xs text-[var(--muted-foreground)] truncate">${esc(u.dmNote||'@'+u.username)}</div></div></button>`).join('')}</div>
+        </div>
+        <div class="${app.mobileChatOpen?'flex':'hidden sm:flex'} flex-col flex-1 bg-[var(--content)]">
+          <div class="p-3.5 border-b border-[var(--border)] bg-[var(--card)] flex items-center gap-2.5"><button onclick="app.mobileChatOpen=false;render();" class="sm:hidden px-2 py-1 rounded border border-[var(--border)] text-xs">←</button>${avatar(active,34)}<div><div class="text-sm font-semibold">${esc(active.name)}</div><div class="text-xs text-[var(--muted-foreground)]">${app.onlineIds.includes(active.id)?'Online':'Offline'} <span id="typing-ind" style="color:var(--success);font-weight:600;">${app.typingFromId===active.id?'typing...':''}</span></div></div></div>
+          <div id="dm-box" class="flex-1 p-4 space-y-2 overflow-y-auto min-h-[260px] max-h-[380px]">${app.chatMessages.map(m=>`<div class="flex ${m.fromId===app.user.id?'justify-end':'justify-start'}"><div class="max-w-[78%] rounded-2xl px-3.5 py-2 text-xs" style="${m.fromId===app.user.id?'background:var(--primary);color:var(--primary-foreground);':'background:var(--card);border:1px solid var(--border);'}">${esc(m.text)}</div></div>`).join('')||`<div class="text-xs text-[var(--muted-foreground)] text-center py-8">Say hi to @${esc(active.username)}!</div>`}</div>
+          <form onsubmit="sendDm(event,'${active.id}')" class="p-3 border-t border-[var(--border)] bg-[var(--card)] flex gap-2"><input id="dm-inp" oninput="emitTyping()" required placeholder="Message..." class="flex-1 px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold" style="background:var(--primary);color:var(--primary-foreground);">Send</button></form>
+        </div>
+      </div>`;
+    }
+
+    function renderProfile() {
+      const me = app.user;
+      const myPosts = app.posts.filter(p=>p.authorId===me.id && !p.archived).sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0));
+      const saved = app.posts.filter(p=>p.saved && !p.archived);
+      const list = app.profileSub==='saved'?saved:app.profileSub==='reels'?myPosts.filter(p=>p.type==='reel'):myPosts;
+      return `<div class="view-enter max-w-3xl mx-auto space-y-5">
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 flex flex-col sm:flex-row gap-5 items-start sm:items-center">
+          ${avatar(me,84,isPro()?'active':false)}
+          <div class="flex-1 space-y-2">
+            <div class="flex flex-wrap items-center gap-2"><h1 class="text-lg font-bold flex items-center gap-1.5">${me.isPrivate?lockIcon():''} ${esc(me.username)} ${me.verified?verifiedBadge():''}</h1><span class="text-xs px-2 py-0.5 rounded-full capitalize font-semibold bg-[var(--secondary)]">${me.accountType}</span><span class="text-xs px-2 py-0.5 rounded-full font-semibold" style="background:rgba(16,185,129,.15);color:var(--success);">${me.emailVerified?'✓ Email Verified':'✓ Phone Verified'}</span></div>
+            <div class="flex gap-5 text-xs tabular"><span><strong>${myPosts.length}</strong> posts</span><span><strong>${fmtNum(me.followersCount)}</strong> followers</span><span><strong>${me.followingCount}</strong> following</span></div>
+            <div class="text-xs"><div class="font-semibold">${esc(me.name)}</div><p class="text-[var(--muted-foreground)]">${esc(me.bio||'No bio yet.')}</p></div>
+            <div class="flex flex-wrap gap-2"><button onclick="openEditProfile()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-semibold">Edit Profile</button><button onclick="switchTab('settings')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-semibold">Settings</button>${isPro()?`<button onclick="switchTab('creator')" class="px-3 py-1.5 rounded-lg text-xs font-semibold" style="background:var(--primary);color:var(--primary-foreground);">Pro Dashboard</button>`:''}${isOwner()?`<button onclick="switchTab('owner')" class="px-3 py-1.5 rounded-lg text-xs font-semibold" style="background:var(--success);color:#fff;">Owner Admin</button>`:''}</div>
+          </div>
+        </div>
+        <div class="flex gap-5 border-b border-[var(--border)] text-xs font-semibold">${['posts','reels','saved'].map(t=>`<button onclick="app.profileSub='${t}';render();" class="pb-2.5 border-b-2 capitalize ${app.profileSub===t?'border-[var(--primary)]':'border-transparent text-[var(--muted-foreground)]'}">${t}</button>`).join('')}</div>
+        ${list.length?`<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">${list.map(p=>`<button onclick="openPostDetail('${p.id}')" class="rounded-xl overflow-hidden border border-[var(--border)] relative">${renderMedia(p,'aspect-square')}${p.pinned?`<span class="absolute top-2 right-2 px-1.5 py-0.5 rounded text-xs" style="background:rgba(16,185,129,.9);color:#fff;">${pinIcon()}</span>`:''}</button>`).join('')}</div>`:`<div class="py-12 text-center text-xs text-[var(--muted-foreground)]">No posts yet.</div>`}
+      </div>`;
+    }
+
+    function renderSettings() {
+      const me = app.user;
+      const tabs = [['account','Account Type'],['privacy','Privacy & Requests'],['lists','Close Friends & Block'],['archive','Archive'],['security','Security & App']];
+      let body = '';
+      if (app.settingsSub==='account') {
+        body = `<div class="space-y-4"><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 grid sm:grid-cols-3 gap-3">${[['personal','Personal','Regular account'],['creator','Creator (Pro)','Monthly payouts & subs'],['business','Business (Pro)','Shop & brand deals']].map(([t,l,d])=>`<button onclick="updateSettings({accountType:'${t}'})" class="p-3.5 rounded-xl border text-left space-y-1" style="${me.accountType===t?'border-color:var(--primary);background:var(--secondary);':'border-color:var(--border);'}"><div class="font-bold text-xs flex justify-between">${l} ${me.accountType===t?`<span style="color:var(--success);">Active</span>`:''}</div><div class="text-xs text-[var(--muted-foreground)]">${d}</div></button>`).join('')}</div>
+        ${isPro()?`<form onsubmit="savePro(event)" class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"><div class="font-semibold text-sm">Pro Payout Details</div><div class="grid sm:grid-cols-2 gap-2"><input name="upi" value="${esc(me.upi)}" placeholder="yourname@upi" class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><input name="subPrice" type="number" min="49" value="${me.subPrice}" class="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/></div><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">Save</button></form>`:''}</div>`;
+      } else if (app.settingsSub==='privacy') {
+        body = `<div class="space-y-4"><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-4"><div class="flex justify-between items-center"><div><div class="font-bold text-sm">Private Account</div><div class="text-xs text-[var(--muted-foreground)]">Require approval for new followers.</div></div>${toggleHtml(me.isPrivate,`updateSettings({isPrivate:${!me.isPrivate}})`)}</div><div class="flex justify-between items-center pt-3 border-t border-[var(--card-border)]"><div class="font-semibold text-sm">Hide All Like Counts</div>${toggleHtml(me.prefs.hideAllLikes,`updateSettings({prefs:{hideAllLikes:${!me.prefs.hideAllLikes}}})`)}</div></div>
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2"><h3 class="font-semibold text-sm">Follow Requests (${me.followRequests.length})</h3>${me.followRequests.map(fr=>`<div class="flex justify-between items-center p-2.5 rounded-xl bg-[var(--secondary)] text-xs"><span>@${esc(fr.username)}</span><div class="flex gap-1.5"><button onclick="handleReq('${fr.id}',true)" class="px-3 py-1 rounded-lg font-semibold" style="background:var(--primary);color:var(--primary-foreground);">Confirm</button><button onclick="handleReq('${fr.id}',false)" class="px-2.5 py-1 rounded-lg border border-[var(--border)]">Delete</button></div></div>`).join('')||`<div class="text-xs text-[var(--muted-foreground)]">No pending requests.</div>`}</div></div>`;
+      } else if (app.settingsSub==='lists') {
+        const others = app.directory.filter(u=>u.id!==me.id);
+        body = `<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2">${others.map(u=>`<div class="flex justify-between items-center text-xs py-1.5 border-b border-[var(--card-border)]"><span>@${esc(u.username)}</span><div class="flex gap-1.5"><button onclick="toggleList('${u.id}','closeFriends')" class="px-2.5 py-1 rounded border border-[var(--border)]" style="${(me.closeFriends||[]).includes(u.id)?'background:#16a34a;color:#fff;':''}">CF</button><button onclick="toggleList('${u.id}','muted')" class="px-2.5 py-1 rounded border border-[var(--border)]">${(me.muted||[]).includes(u.id)?'Unmute':'Mute'}</button><button onclick="toggleList('${u.id}','blocked')" class="px-2.5 py-1 rounded border border-[var(--border)]">${(me.blocked||[]).includes(u.id)?'Unblock':'Block'}</button></div></div>`).join('')||`<div class="text-xs text-[var(--muted-foreground)]">No other users yet.</div>`}</div>`;
+      } else if (app.settingsSub==='archive') {
+        const arch = app.posts.filter(p=>p.authorId===me.id && p.archived);
+        body = `<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">${arch.length?`<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">${arch.map(p=>`<div class="rounded-xl overflow-hidden border border-[var(--border)] relative">${renderMedia(p,'aspect-square')}<button onclick="patchPost('${p.id}',{archived:false})" class="absolute bottom-2 left-2 right-2 py-1 rounded text-xs font-semibold" style="background:rgba(10,12,18,.8);color:#fff;">Restore</button></div>`).join('')}</div>`:`<div class="text-xs text-[var(--muted-foreground)]">No archived posts.</div>`}</div>`;
+      } else {
+        body = `<div class="space-y-4"><form onsubmit="changePw(event)" class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"><h3 class="font-bold text-sm">Change Password</h3><input name="cur" type="password" required placeholder="Current password" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><input name="nw" type="password" required minlength="8" placeholder="New password (min 8 chars)" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">Update</button></form>
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2 text-xs">
+          <div class="flex justify-between items-center"><span>Currency</span><button onclick="toggleCurrency()" class="px-3 py-1 rounded border border-[var(--border)] font-semibold">${app.currency}</button></div>
+          <div class="flex justify-between items-center"><span>Theme</span><button onclick="toggleTheme()" class="px-3 py-1 rounded border border-[var(--border)] font-semibold">Toggle Light / Dark</button></div>
+          <div class="flex justify-between items-center"><span>Install App</span><button onclick="installPwa()" class="px-3 py-1 rounded font-semibold" style="background:var(--primary);color:var(--primary-foreground);">Install</button></div>
+          <div class="flex justify-between items-center"><span>Invite Friends</span><button onclick="copyInviteLink()" class="px-3 py-1 rounded border border-[var(--border)] font-semibold">Copy Link</button></div>
+          <button onclick="downloadMyData()" class="w-full py-2.5 rounded-xl border border-[var(--border)] font-semibold mt-1 hover:bg-[var(--secondary)]">Download My Data (JSON)</button>
+          <button onclick="signOut()" class="w-full py-2.5 rounded-xl border border-[var(--border)] font-semibold hover:bg-[var(--secondary)]">Log Out</button>
+          ${!isOwner()?`<button onclick="deleteMyAccount()" class="w-full py-2.5 rounded-xl font-semibold" style="color:var(--error);border:1px solid var(--error);">Delete My Account</button>`:''}
+        </div></div>`;
+      }
+      return `<div class="view-enter space-y-4"><h1 class="text-xl font-bold">Settings &amp; Privacy</h1><div class="grid md:grid-cols-4 gap-4 items-start"><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 flex md:flex-col gap-1 overflow-x-auto no-scrollbar">${tabs.map(([id,l])=>`<button onclick="app.settingsSub='${id}';render();" class="px-3 py-2 rounded-xl text-xs font-semibold text-left whitespace-nowrap" style="${app.settingsSub===id?'background:var(--primary);color:var(--primary-foreground);':'color:var(--muted-foreground);'}">${l}</button>`).join('')}</div><div class="md:col-span-3">${body}</div></div></div>`;
+    }
+
+    function renderCreator() {
+      const me = app.user, cfg = app.payoutConfig;
+      return `<div class="view-enter space-y-4"><h1 class="text-xl font-bold">Professional Dashboard</h1>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">This Month</div><div class="text-xl font-bold tabular mt-1" style="color:var(--success);">${fmtMoney(me.currentMonthEarned)}</div></div>
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">Balance</div><div class="text-xl font-bold tabular mt-1">${fmtMoney(me.creatorBalance)}</div></div>
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">Lifetime</div><div class="text-xl font-bold tabular mt-1">${fmtMoney(me.creatorLifetime)}</div></div>
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">Next Payout</div><div class="text-base font-bold mt-1.5">${esc(cfg.nextPayoutDate||'21st')}</div></div>
+        </div>
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-xs text-[var(--muted-foreground)]">Monthly statements appear here after each ${cfg.payoutDay||21}st settlement cycle once earnings reach ${fmtMoney(cfg.minThreshold||1000)}.</div>
+      </div>`;
+    }
+
+    function renderOwner() {
+      const o = app.owner; if (!o) return '';
+      const profit = o.ownerTotals.subscriptions + o.ownerTotals.gifts + o.ownerTotals.ads + o.ownerTotals.shop + o.ownerTotals.brandDeals;
+      return `<div class="view-enter space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2"><h1 class="text-xl font-bold">Owner Admin</h1><div class="flex gap-2 text-xs font-semibold"><span class="px-2.5 py-1 rounded-full" style="background:${o.otpProviders.email?'rgba(16,185,129,.16)':'rgba(245,158,11,.16)'};color:${o.otpProviders.email?'var(--success)':'var(--warning)'};">Email OTP: ${o.otpProviders.email?'LIVE':'Setup Needed'}</span><span class="px-2.5 py-1 rounded-full" style="background:${o.otpProviders.sms?'rgba(16,185,129,.16)':'rgba(245,158,11,.16)'};color:${o.otpProviders.sms?'var(--success)':'var(--warning)'};">SMS OTP: ${o.otpProviders.sms?'LIVE':'Setup Needed'}</span></div></div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">GMV</div><div class="text-xl font-bold tabular mt-1">${fmtMoney(o.ownerTotals.gmv)}</div></div>
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">Owner Profit</div><div class="text-xl font-bold tabular mt-1" style="color:var(--success);">${fmtMoney(profit)}</div></div>
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">Verified Users</div><div class="text-xl font-bold tabular mt-1">${o.accounts.length}</div></div>
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4"><div class="text-xs text-[var(--muted-foreground)]">Online</div><div class="text-xl font-bold tabular mt-1">${app.onlineIds.length}</div></div>
+        </div>
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${[['splits','Splits & Payouts'],['accounts','Users & Wallet'],['deals','Brand Deals'],['security','Security Log']].map(([id,l])=>`<button onclick="app.ownerSub='${id}';render();" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap" style="${app.ownerSub===id?'background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);':'background:var(--card);border-color:var(--border);'}">${l}</button>`).join('')}</div>
+        ${app.ownerSub==='splits'?`<div class="space-y-4"><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">${[['subscriptionOwnerPct','Subscriptions Fee'],['giftOwnerPct','Gifts Fee'],['adOwnerPct','Ad Revenue Cut'],['shopOwnerPct','Shop Fee'],['brandDealOwnerPct','Brand Deal Fee']].map(([k,l])=>`<div class="space-y-1"><div class="flex justify-between text-xs"><span>${l}</span><strong id="rv-${k}">${o.rates[k]}%</strong></div><input type="range" min="1" max="70" value="${o.rates[k]}" class="range-slider" oninput="document.getElementById('rv-${k}').textContent=this.value+'%'" onchange="saveRate('${k}',this.value)"/></div>`).join('')}</div><button onclick="settleMonth()" class="w-full py-2.5 rounded-xl text-xs font-bold" style="background:linear-gradient(135deg,#059669,#0891b2);color:#fff;">Run Monthly Settlement (${esc(o.payoutConfig.cycleMonth)})</button></div>`
+        :app.ownerSub==='accounts'?`<div class="space-y-4"><form onsubmit="ownerCreditWallet(event)" class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-wrap gap-2 items-center"><input name="username" required placeholder="@username" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><input name="amount" type="number" min="1" value="500" required class="w-28 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">Credit Wallet</button></form><div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-[var(--secondary)]"><tr><th class="px-3.5 py-2.5">User</th><th class="px-3.5 py-2.5">Contact</th><th class="px-3.5 py-2.5">Type</th><th class="px-3.5 py-2.5 text-right">Badge</th></tr></thead><tbody class="divide-y divide-[var(--card-border)]">${o.accounts.map(a=>`<tr><td class="px-3.5 py-2.5 font-semibold">@${esc(a.username)} ${a.verified?verifiedBadge():''}</td><td class="px-3.5 py-2.5">${esc(a.email||a.phone)}</td><td class="px-3.5 py-2.5 capitalize">${a.accountType}</td><td class="px-3.5 py-2.5 text-right"><button onclick="toggleVerify('${a.id}')" class="px-2.5 py-1 rounded border border-[var(--border)]">${a.verified?'Remove':'Verify'}</button></td></tr>`).join('')}</tbody></table></div></div>`
+        :app.ownerSub==='deals'?`<form onsubmit="ownerCreateDeal(event)" class="max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"><h3 class="font-semibold text-sm">Post New Brand Deal</h3><input name="brand" required placeholder="Brand Name" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><input name="title" required placeholder="Campaign Title" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><input name="payout" type="number" min="500" value="5000" required class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><button type="submit" class="w-full py-2.5 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">Publish Deal</button></form>`
+        :`<div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-1.5 max-h-80 overflow-y-auto">${(o.securityLogs||[]).map(s=>`<div class="p-2.5 rounded-xl bg-[var(--secondary)] text-xs flex justify-between gap-2"><div><strong>${esc(s.event)}</strong> <span class="text-[var(--muted-foreground)]">${esc(s.detail)}</span></div><span class="tabular text-[var(--muted-foreground)]">${esc(s.ip)}</span></div>`).join('')||`<div class="text-xs text-[var(--muted-foreground)] py-4 text-center">No security alerts yet.</div>`}</div>`}
+      </div>`;
+    }
+
+    // =========================================================================
+    // ACTIONS & MODALS
+    // =========================================================================
+    async function likePost(id) { try { await api(`/api/posts/${id}/like`,{method:'POST'}); } catch(e){toast(e.message,'error');} }
+    function doubleLike(id, el) { const p = app.posts.find(x=>x.id===id); if (p && !p.liked) likePost(id); const s = el.querySelector('.burst-slot'); if (s) { s.innerHTML = `<svg class="w-20 h-20 heart-burst" viewBox="0 0 24 24" fill="#ef4444"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>`; setTimeout(()=>{s.innerHTML='';},750); } }
+    async function savePost(id) { try { const r = await api(`/api/posts/${id}/save`,{method:'POST'}); toast(r.saved?'Saved!':'Unsaved'); loadApp(); } catch(e){} }
+    async function patchPost(id, body) { try { await api(`/api/posts/${id}`,{method:'PATCH',body}); closeModal(); toast('Updated!','success'); } catch(e){toast(e.message,'error');} }
+    async function delPost(id) { try { await api(`/api/posts/${id}`,{method:'DELETE'}); closeModal(); toast('Deleted.'); } catch(e){toast(e.message,'error');} }
+    async function toggleFollow(uid) { try { const r = await api(`/api/users/${uid}/follow`,{method:'POST'}); toast(r.status==='requested'?'Follow request sent!':r.status==='following'?'Following!':'Unfollowed'); loadApp(); } catch(e){} }
+    async function handleReq(fid, accept) { try { await api(`/api/follow-requests/${fid}`,{method:'POST',body:{accept}}); loadApp(); } catch(e){} }
+    async function toggleList(uid, list) { try { await api(`/api/users/${uid}/toggle-list`,{method:'POST',body:{list}}); closeModal(); loadApp(); } catch(e){} }
+    async function updateSettings(body) { try { const r = await api('/api/settings',{method:'PATCH',body}); app.user = r.user; render(); toast('Saved!','success'); } catch(e){toast(e.message,'error');} }
+    async function savePro(e) { e.preventDefault(); return updateSettings({ upi:e.target.upi.value, subPrice:Number(e.target.subPrice.value) }); }
+    async function changePw(e) { e.preventDefault(); try { await api('/api/settings/password',{method:'POST',body:{currentPassword:e.target.cur.value,newPassword:e.target.nw.value}}); e.target.reset(); toast('Password updated!','success'); } catch(e){toast(e.message,'error');} }
+    async function sendDm(e, toId) { e.preventDefault(); const i = document.getElementById('dm-inp'), t = i.value.trim(); if (!t) return; i.value=''; try { await api('/api/messages',{method:'POST',body:{toId,text:t}}); } catch(e){toast(e.message,'error');} }
+    async function buyProduct(id) { try { await api(`/api/products/${id}/buy`,{method:'POST'}); loadApp(); toast('Purchased!','success'); } catch(e){toast(e.message,'error');} }
+    async function subscribeTo(uid) { try { await api(`/api/users/${uid}/subscribe`,{method:'POST'}); loadApp(); toast('Subscribed!','success'); } catch(e){toast(e.message,'error');} }
+    async function saveRate(k, v) { try { await api('/api/owner/rates',{method:'PATCH',body:{[k]:Number(v)}}); toast('Updated!'); } catch(e){} }
+    async function toggleVerify(id) { try { await api(`/api/owner/users/${id}/verify`,{method:'POST'}); } catch(e){} }
+
+    function showModal(html) { const r = document.getElementById('modal-root'); r.innerHTML = `<div class="modal-backdrop absolute inset-0 flex items-center justify-center p-3 overflow-y-auto" onclick="if(event.target===this) closeModal()">${html}</div>`; r.classList.remove('hidden'); }
+    function closeModal() { const r = document.getElementById('modal-root'); r.classList.add('hidden'); r.innerHTML = ''; }
+    function openPostMenu(pid) {
+      const p = app.posts.find(x=>x.id===pid); if (!p) return;
+      const b = (l, fn, red=false) => `<button onclick="${fn}" class="w-full py-3 px-4 text-sm border-b border-[var(--card-border)] last:border-b-0 hover:bg-[var(--secondary)]" style="${red?'color:var(--error);font-weight:700;':''}">${l}</button>`;
+      showModal(`<div class="w-full max-w-xs rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-2xl">${p.mine?`${b(p.pinned?'Unpin from Top':'Pin to Top',`patchPost('${p.id}',{pinned:${!p.pinned}})`)}${b(p.hideLikes?'Show Likes':'Hide Likes',`patchPost('${p.id}',{hideLikes:${!p.hideLikes}})`)}${b(p.commentsOff?'Turn On Comments':'Turn Off Comments',`patchPost('${p.id}',{commentsOff:${!p.commentsOff}})`)}${b(p.archived?'Restore':'Archive',`patchPost('${p.id}',{archived:${!p.archived}})`)}${b('Delete',`delPost('${p.id}')`,true)}`:`${b('Follow / Unfollow',`closeModal();toggleFollow('${p.authorId}')`)}${b('Save / Unsave',`closeModal();savePost('${p.id}')`)}${b('Mute',`toggleList('${p.authorId}','muted')`)}${b('Block',`toggleList('${p.authorId}','blocked')`,true)}`}<button onclick="closeModal()" class="w-full py-3 text-sm text-[var(--muted-foreground)] border-t border-[var(--border)]">Cancel</button></div>`);
+    }
+    function openComments(pid) { const p = app.posts.find(x=>x.id===pid); if (!p) return; showModal(`<div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-3"><div class="flex justify-between pb-2 border-b border-[var(--card-border)]"><h2 class="font-bold text-sm">Comments</h2><button onclick="closeModal()">✕</button></div><div class="space-y-2 max-h-60 overflow-y-auto">${p.comments.map(c=>`<div class="text-xs"><strong class="mr-1.5">${esc(c.username)}</strong>${esc(c.text)}</div>`).join('')||`<div class="text-xs text-[var(--muted-foreground)] text-center py-4">No comments yet.</div>`}</div><form onsubmit="submitCm(event,'${pid}')" class="flex gap-2"><input name="text" required placeholder="Add comment..." class="flex-1 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-semibold" style="background:var(--primary);color:var(--primary-foreground);">Post</button></form></div>`); }
+    async function submitCm(e, pid) { e.preventDefault(); try { await api(`/api/posts/${pid}/comment`,{method:'POST',body:{text:e.target.text.value}}); closeModal(); } catch(err){toast(err.message,'error');} }
+    function openPostDetail(pid) { const p = app.posts.find(x=>x.id===pid); if (!p) return; showModal(`<div class="w-full max-w-lg relative"><button onclick="closeModal()" class="absolute top-3 right-3 z-20 w-8 h-8 rounded-full text-xs" style="background:rgba(0,0,0,.65);color:#fff;">✕</button>${renderPostCard(p)}</div>`); }
+    function openStory(sid) { const s = app.stories.find(x=>x.id===sid); if (!s) return; api(`/api/stories/${sid}/view`,{method:'POST'}).catch(()=>{}); showModal(`<div class="w-full max-w-sm rounded-3xl overflow-hidden relative shadow-2xl"><div class="absolute top-2.5 left-3 right-3 h-1 rounded-full overflow-hidden z-10" style="background:rgba(255,255,255,.3);"><div class="h-full story-progress" style="background:#fff;"></div></div><div class="absolute top-5 left-3 right-3 flex justify-between z-10" style="color:#fff;"><span class="text-xs font-semibold">@${esc(s.author.username)}</span><button onclick="closeModal()" class="w-7 h-7 rounded-full" style="background:rgba(0,0,0,.5);">✕</button></div>${renderMedia(s,'aspect-[9/14]')}${s.caption?`<div class="absolute bottom-0 left-0 right-0 p-4 text-xs" style="background:linear-gradient(to top,rgba(0,0,0,.85),transparent);color:#fff;">${esc(s.caption)}</div>`:''}</div>`); }
+    function openGiftModal(uid) { showModal(`<div class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"><div class="flex justify-between"><h2 class="font-bold">Send Gift</h2><button onclick="closeModal()">✕</button></div><div class="grid grid-cols-3 gap-2">${GIFTS.map(g=>`<button onclick="sendGift('${uid}',${g.amount})" class="rounded-xl border border-[var(--border)] p-3 text-center"><div class="font-bold" style="color:${g.color};">★</div><div class="text-xs font-semibold">${g.name}</div><div class="text-xs tabular">${fmtMoney(g.amount)}</div></button>`).join('')}</div></div>`); }
+    async function sendGift(uid, amount) { try { await api(`/api/users/${uid}/gift`,{method:'POST',body:{amount}}); closeModal(); loadApp(); toast('Gift sent!','success'); } catch(e){toast(e.message,'error');} }
+    function openWalletModal() { showModal(`<div class="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"><div class="flex justify-between"><h2 class="font-bold">Wallet Balance</h2><button onclick="closeModal()">✕</button></div><div class="text-2xl font-bold tabular">${fmtMoney(app.user.wallet)}</div><p class="text-xs text-[var(--muted-foreground)]">Live UPI / Razorpay top-ups activate once <code>RAZORPAY_WEBHOOK_SECRET</code> is set on the server.</p></div>`); }
+    function openEditProfile() { const m = app.user; showModal(`<form onsubmit="saveProf(event)" class="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2.5"><h2 class="font-bold">Edit Profile</h2><input type="file" name="avatar" accept="image/*" class="w-full text-xs"/><input name="name" value="${esc(m.name)}" required class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><input name="username" value="${esc(m.username)}" required class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><textarea name="bio" rows="2" placeholder="Bio" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs">${esc(m.bio)}</textarea><button type="submit" class="w-full py-2.5 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">Save</button></form>`); }
+    async function saveProf(e) { e.preventDefault(); const f = e.target; try { let avatarUrl; if (f.avatar.files?.[0]) { const fd = new FormData(); fd.append('media', f.avatar.files[0]); avatarUrl = (await api('/api/upload',{method:'POST',body:fd})).url; } const r = await api('/api/profile',{method:'PATCH',body:{name:f.name.value,username:f.username.value,bio:f.bio.value,...(avatarUrl?{avatarUrl}:{})}}); app.user=r.user; closeModal(); render(); toast('Updated!','success'); } catch(err){toast(err.message,'error');} }
+    function openNoteModal() { showModal(`<form onsubmit="saveNote(event)" class="w-full max-w-xs rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"><h2 class="font-bold text-sm">DM Note</h2><input name="note" maxlength="40" value="${esc(app.user.dmNote||'')}" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/><button type="submit" class="w-full py-2 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">Share</button></form>`); }
+    async function saveNote(e) { e.preventDefault(); try { await api('/api/profile',{method:'PATCH',body:{dmNote:e.target.note.value}}); closeModal(); } catch(err){} }
+    function openNotifs() { app.notifications.forEach(n=>n.unread=false); renderChrome(); showModal(`<div class="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2"><div class="flex justify-between"><h2 class="font-bold">Notifications</h2><button onclick="closeModal()">✕</button></div>${app.notifications.map(n=>`<div class="p-2.5 rounded-xl bg-[var(--secondary)] text-xs">${esc(n.text)}</div>`).join('')||`<div class="text-xs text-[var(--muted-foreground)] text-center py-4">No notifications yet.</div>`}</div>`); }
+
+    function openCreate(dt='post') {
+      showModal(`<form onsubmit="publishPost(event)" class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3 shadow-2xl">
+        <div class="flex justify-between"><h2 class="font-bold">Create New</h2><button type="button" onclick="closeModal()">✕</button></div>
+        <div class="grid grid-cols-3 gap-2">${['post','reel','story'].map(t=>`<label class="flex items-center justify-center gap-1 py-2 rounded-xl border border-[var(--border)] text-xs font-semibold capitalize"><input type="radio" name="type" value="${t}" ${dt===t?'checked':''}/> ${t}</label>`).join('')}</div>
+        <input type="file" name="media" required accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm" class="w-full text-xs"/>
+        <textarea name="caption" rows="2" placeholder="Write a caption..." class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"></textarea>
+        <input name="location" placeholder="Location (optional)" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs"/>
+        <div class="rounded-xl bg-[var(--secondary)] p-3 space-y-1.5 text-xs"><label class="flex gap-2"><input type="checkbox" name="pinned"/> Pin to Top</label><label class="flex gap-2"><input type="checkbox" name="hideLikes"/> Hide like count</label><label class="flex gap-2"><input type="checkbox" name="cfOnly"/> Close Friends Only (Story)</label>${isPro()?`<label class="flex gap-2"><input type="checkbox" name="exclusive"/> Subscriber-Only (Pro)</label>`:''}</div>
+        <button type="submit" class="w-full py-2.5 rounded-xl text-xs font-bold" style="background:var(--primary);color:var(--primary-foreground);">Share</button>
+      </form>`);
+    }
+    async function compressImageFile(file) {
+      if (!file || !file.type.startsWith('image/') || file.type === 'image/gif' || file.size < 450 * 1024) return file;
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const max = 1280;
+          let w = img.width, h = img.height;
+          if (w > max || h > max) { const r = Math.min(max / w, max / h); w = Math.round(w * r); h = Math.round(h * r); }
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          cv.toBlob((blob) => resolve(blob ? new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' }) : file), 'image/jpeg', 0.84);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
+    async function publishPost(e) {
+      e.preventDefault(); const f = e.target; const btn = f.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
+      try {
+        const compressed = await compressImageFile(f.media.files[0]);
+        const fd = new FormData(); fd.append('media', compressed);
+        const up = await api('/api/upload', { method:'POST', body:fd });
+        await api('/api/posts', { method:'POST', body:{ type:f.type.value, mediaUrl:up.url, mediaType:up.mediaType, caption:f.caption.value, location:f.location.value, pinned:f.pinned.checked, hideLikes:f.hideLikes.checked, closeFriendsOnly:f.cfOnly.checked, exclusive:!!(f.exclusive&&f.exclusive.checked) } });
+        closeModal(); toast('Shared!','success');
+      } catch (err) { toast(err.message, 'error'); if (btn) { btn.disabled = false; btn.textContent = 'Share'; } }
+    }
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+    function installPwa() {
+      if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.finally(()=>{ deferredPrompt=null; }); }
+      else toast('Browser menu (⋮) → "Install App / Add to Home Screen"');
+    }
+    function copyInviteLink() {
+      const url = location.origin;
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(()=>toast('Invite link copied!','success')).catch(()=>toast(url));
+      else toast(url);
+    }
+    async function downloadMyData() {
+      try { const d = await api('/api/export'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})); a.download = `zingmint-${app.user.username}.json`; a.click(); toast('Data downloaded!','success'); } catch(e){toast(e.message,'error');}
+    }
+    async function deleteMyAccount() {
+      if (!confirm('Permanently delete your ZingMint account and all posts?')) return;
+      try { await api('/api/account',{method:'DELETE'}); signOut(); toast('Account deleted.'); } catch(e){toast(e.message,'error');}
+    }
+    async function settleMonth() { try { const r = await api('/api/owner/settle-month',{method:'POST'}); toast(`Settled ${r.settledCount} creator(s) (${fmtMoney(r.total)})!`,'success'); } catch(e){toast(e.message,'error');} }
+    async function ownerCreditWallet(e) { e.preventDefault(); try { await api('/api/owner/wallet',{method:'POST',body:{username:e.target.username.value.replace(/^@/,'').trim(),amount:Number(e.target.amount.value)}}); e.target.reset(); toast('Wallet credited!','success'); } catch(err){toast(err.message,'error');} }
+    async function ownerCreateDeal(e) { e.preventDefault(); try { await api('/api/owner/deals',{method:'POST',body:{brand:e.target.brand.value,title:e.target.title.value,payout:Number(e.target.payout.value)}}); e.target.reset(); toast('Brand deal published!','success'); } catch(err){toast(err.message,'error');} }
+    window.addEventListener('offline', () => toast('You are offline. Reconnecting...', 'error'));
+    window.addEventListener('online', () => { toast('Back online!', 'success'); if (app.token) loadApp(); });
+
+    if ('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+    }
+    (function syncInitialRoute() {
+      const p = (location.pathname || '/').toLowerCase();
+      if (p.startsWith('/profile')) app.tab = 'profile';
+      else if (p.startsWith('/explore') || p.startsWith('/shop')) app.tab = 'explore';
+      else if (p.startsWith('/reels')) app.tab = 'reels';
+      else if (p.startsWith('/messages')) app.tab = 'messages';
+      else if (p.startsWith('/settings')) app.tab = 'settings';
+      else if (p.startsWith('/pro')) app.tab = 'pro';
+      else if (p.startsWith('/owner')) app.tab = 'owner';
+    })();
+    checkHealth();
+    if (app.token) { connectSocket(); loadApp(); } else render();
+  </script>
+</body>
+</html>
