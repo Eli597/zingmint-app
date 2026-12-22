@@ -15,6 +15,7 @@ const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '';
 
 // Real Email OTP config (Brevo Free 300/day, Resend Free 3000/mo, or Gmail App Password)
+const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
 const EMAIL_FROM = process.env.EMAIL_FROM || 'ZingMint <no-reply@zingmint.app>';
 const SMTP_HOST = process.env.SMTP_HOST || '';
@@ -49,7 +50,7 @@ if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 // ============================================================================
 // STATUS HELPERS FOR REAL OTP PROVIDERS
 // ============================================================================
-function isEmailOtpConfigured() {
+  return !!(BREVO_API_KEY || RESEND_API_KEY || (SMTP_HOST && SMTP_USER && SMTP_PASS) || DEV_LOG_OTP);
   return !!(RESEND_API_KEY || (SMTP_HOST && SMTP_USER && SMTP_PASS) || DEV_LOG_OTP);
 }
 function isSmsOtpConfigured() {
@@ -173,7 +174,27 @@ async function sendEmailOtp(email, code, purpose) {
     <p style="margin:16px 0 0;color:#64748b;font-size:12px;">Expires in 5 minutes. Never share this code with anyone.</p>
   </div>`;
   const text = `Your ZingMint verification code is ${code}. Expires in 5 minutes.`;
-
+  if (BREVO_API_KEY) {
+    const match = String(EMAIL_FROM).match(/^(.*?)<([^>]+)>$/);
+    const senderName = (match ? match[1].trim() : 'ZingMint') || 'ZingMint';
+    const senderEmail = (match ? match[2].trim() : String(EMAIL_FROM).trim());
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email }],
+        subject,
+        htmlContent: html,
+        textContent: text
+      })
+    });
+    if (!r.ok) {
+      const detail = await r.text().catch(() => '');
+      throw new Error(`Brevo email error (${r.status}): ${detail.slice(0, 120)}`);
+    }
+    return 'brevo';
+  }
   if (RESEND_API_KEY) {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
